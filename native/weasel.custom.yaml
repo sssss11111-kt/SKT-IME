@@ -1,0 +1,3 @@
+# SKT-IME candidate panel preference
+patch:
+  style/horizontal: true

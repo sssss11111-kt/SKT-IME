@@ -1,0 +1,3 @@
+# SKT-IME default language preference
+patch:
+  switches/@3/reset: 1

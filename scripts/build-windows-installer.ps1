@@ -65,6 +65,8 @@ $data = Join-Path $output 'data'
 Copy-Item -Path (Join-Path $RimeData '*') -Destination $data -Recurse -Force
 Copy-Item -Path (Join-Path $rimeX64 'dependencies\share\opencc') -Destination $data -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'native\skt_ime.schema.yaml') -Destination (Join-Path $data 'luna_pinyin.custom.yaml') -Force
+Copy-Item -LiteralPath (Join-Path $root 'native\default.custom.yaml') -Destination (Join-Path $data 'default.custom.yaml') -Force
+Copy-Item -LiteralPath (Join-Path $root 'native\weasel.custom.yaml') -Destination (Join-Path $data 'weasel.custom.yaml') -Force
 Copy-Item -LiteralPath (Join-Path $root 'native\skt_ime_luna_pinyin.dict.yaml') -Destination $data -Force
 # Profile dictionaries still take precedence over this empty shared seed.
 Push-Location -LiteralPath $root

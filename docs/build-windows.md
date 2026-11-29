@@ -52,8 +52,8 @@ plum_dir="$PWD/work/weasel/plum" rime_dir="$PWD/work/weasel-data" bash work/weas
 ```
 
 安装包输出到 `work/weasel/output/archives`。打包包括两种架构的 TSF 组件和匹配的 librime 插件，
-以及朙月拼音方案补丁、合并词典和空个人词典。已有用户级 `luna_pinyin.custom.yaml` 优先，
-可以将随包的补丁条目合并进去。重新部署后新增词条进入候选。
+以及朙月拼音方案补丁、简体中文默认补丁、横向候选栏补丁、合并词典和空个人词典。已有用户级 `luna_pinyin.custom.yaml` 优先，
+可以将随包的补丁条目合并进去。重新部署后默认使用简体中文，候选窗使用横向选择栏，新词条进入候选。
 
 ## 运行本地服务
 
