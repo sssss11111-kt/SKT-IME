@@ -7,13 +7,16 @@
 #include <rime/translation.h>
 #include <rime/context.h>
 
+#include <functional>
+
 namespace skt_ime {
 
 class PersonalScoreProvider {
  public:
+  using Scorer = std::function<double(const rime::Candidate&)>;
+
   virtual ~PersonalScoreProvider() = default;
-  virtual double Score(const rime::Candidate& candidate,
-                       const rime::Context& context) const = 0;
+  virtual Scorer ScorerFor(const rime::Context& context) = 0;
 };
 
 class PersonalFilter : public rime::Filter {

@@ -1,0 +1,68 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -42,7 +42,7 @@
+ 
+ set(rime_optional_deps "")
+ if(ENABLE_EXTERNAL_PLUGINS)
+-  list(APPEND rime_optional_deps dl)
++  list(APPEND rime_optional_deps ${CMAKE_DL_LIBS})
+ endif()
+ 
+ set(rime_core_deps
+diff --git a/plugins/plugins_module.cc b/plugins/plugins_module.cc
+--- a/plugins/plugins_module.cc
++++ b/plugins/plugins_module.cc
+@@ -13,6 +13,13 @@
+ #include <rime/module.h>
+ #include <rime/registry.h>
+ #include <rime_api.h>
++
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
+ 
+ namespace fs = std::filesystem;
+ 
+@@ -94,9 +101,22 @@
+ }  // namespace rime
+ 
+ #ifdef _WIN32
+-// TODO: implement this when ready to support DLL plugins on Windows.
+ inline static rime::path current_module_path() {
+-  return rime::path{};
++  HMODULE module = nullptr;
++  const auto address = reinterpret_cast<LPCWSTR>(&current_module_path);
++  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
++                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                         address, &module)) {
++    return {};
++  }
++  std::wstring filename(32768, L'\0');
++  const auto length = GetModuleFileNameW(module, filename.data(),
++                                         static_cast<DWORD>(filename.size()));
++  if (!length || length >= filename.size()) {
++    return {};
++  }
++  filename.resize(length);
++  return rime::path{filename};
+ }
+ #else
+ #include <dlfcn.h>
+@@ -120,8 +140,11 @@
+ #endif
+ 
+ static void rime_plugins_initialize() {
+-  rime::PluginManager::instance().LoadPlugins(
+-      current_module_path().remove_filename() / RIME_PLUGINS_DIR);
++  auto module_path = current_module_path();
++  if (!module_path.empty()) {
++    rime::PluginManager::instance().LoadPlugins(
++        module_path.remove_filename() / RIME_PLUGINS_DIR);
++  }
+ }
+ 
+ static void rime_plugins_finalize() {}

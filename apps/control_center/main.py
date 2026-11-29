@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import sys
+from concurrent.futures import Future
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
 import json
 
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget,
+    QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget,
     QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QSpinBox,
     QStackedWidget, QTableWidget, QTableWidgetItem, QLineEdit, QVBoxLayout, QInputDialog,
     QWidget, QComboBox, QCheckBox,
@@ -35,6 +36,10 @@ class ControlCenter(QMainWindow):
         self.pages.addWidget(self._sync_page())
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.navigation.setCurrentRow(0)
+        self.collect_ai_future: Future | None = None
+        self.collect_ai_timer = QTimer(self)
+        self.collect_ai_timer.setInterval(50)
+        self.collect_ai_timer.timeout.connect(self._poll_ai_collection)
         self.sync_timer = QTimer(self)
         self.sync_timer.setInterval(60_000)
         self.sync_timer.timeout.connect(self._sync_now)
@@ -43,7 +48,11 @@ class ControlCenter(QMainWindow):
         root = QWidget(); layout = QHBoxLayout(root); layout.addWidget(self.navigation); layout.addWidget(self.pages, 1); self.setCentralWidget(root)
 
     def closeEvent(self, event):
-        self.db.close(); super().closeEvent(event)
+        if self.collect_ai_future is not None:
+            self.collect_ai_future.cancel()
+            self._reset_ai_collection()
+        self.db.close()
+        super().closeEvent(event)
 
     def _home_page(self) -> QWidget:
         page = QWidget(); layout = QVBoxLayout(page)
@@ -194,7 +203,7 @@ class ControlCenter(QMainWindow):
 
     def _corpus_page(self) -> QWidget:
         page = QWidget(); layout = QVBoxLayout(page); layout.addWidget(QLabel("个人语料库")); self.corpus_search = QLineEdit(); self.corpus_search.setPlaceholderText("搜索词条、拼音或分类"); self.corpus_search.textChanged.connect(self._refresh_corpus); layout.addWidget(self.corpus_search); self.corpus_table = QTableWidget(0, 7); self.corpus_table.setHorizontalHeaderLabels(["词条", "拼音", "分类", "权重", "来源", "来源链接", "标签"]); layout.addWidget(self.corpus_table)
-        buttons = QHBoxLayout(); import_button = QPushButton("导入文件"); import_button.clicked.connect(self._import_file); export_button = QPushButton("导出 JSON"); export_button.clicked.connect(self._export_corpus); ai_button = QPushButton("AI 采集"); ai_button.clicked.connect(self._collect_ai); self.ai_cancel_button = QPushButton("取消 AI 请求"); self.ai_cancel_button.setEnabled(False); self.ai_cancel_button.clicked.connect(self._cancel_ai_collection); edit_button = QPushButton("编辑选中"); edit_button.clicked.connect(self._edit_selected_corpus); delete_button = QPushButton("删除选中"); delete_button.clicked.connect(self._delete_selected_corpus); refresh = QPushButton("刷新"); refresh.clicked.connect(self._refresh_corpus); buttons.addWidget(import_button); buttons.addWidget(export_button); buttons.addWidget(ai_button); buttons.addWidget(self.ai_cancel_button); buttons.addWidget(edit_button); buttons.addWidget(delete_button); buttons.addWidget(refresh); layout.addLayout(buttons); self._refresh_corpus(); return page
+        buttons = QHBoxLayout(); import_button = QPushButton("导入文件"); import_button.clicked.connect(self._import_file); export_button = QPushButton("导出 JSON"); export_button.clicked.connect(self._export_corpus); self.ai_collect_button = QPushButton("AI 采集"); self.ai_collect_button.clicked.connect(self._collect_ai); self.ai_cancel_button = QPushButton("取消 AI 请求"); self.ai_cancel_button.setEnabled(False); self.ai_cancel_button.clicked.connect(self._cancel_ai_collection); edit_button = QPushButton("编辑选中"); edit_button.clicked.connect(self._edit_selected_corpus); delete_button = QPushButton("删除选中"); delete_button.clicked.connect(self._delete_selected_corpus); refresh = QPushButton("刷新"); refresh.clicked.connect(self._refresh_corpus); buttons.addWidget(import_button); buttons.addWidget(export_button); buttons.addWidget(self.ai_collect_button); buttons.addWidget(self.ai_cancel_button); buttons.addWidget(edit_button); buttons.addWidget(delete_button); buttons.addWidget(refresh); layout.addLayout(buttons); self._refresh_corpus(); return page
 
     def _refresh_corpus(self) -> None:
         query = self.corpus_search.text().strip() if hasattr(self, "corpus_search") else ""
@@ -264,58 +273,116 @@ class ControlCenter(QMainWindow):
             self.db.export_entries(path)
 
     def _collect_ai(self) -> None:
+        if self.collect_ai_future is not None:
+            return
         if not self.db.get_setting("ai_enabled", True):
             QMessageBox.information(self, "AI 已停用", "请先在 AI 服务页面启用 AI 功能")
-            return
-        domain, accepted = QInputDialog.getText(self, "AI 采集", "输入专业领域")
-        if not accepted or not domain.strip():
             return
         providers = self.db.list_providers()
         if not providers:
             QMessageBox.warning(self, "缺少供应商", "请先在 AI 服务页面配置供应商")
             return
         provider = next((item for item in providers if item["is_default"]), providers[0])
+        capabilities = provider["capabilities"]
+        search_supported = bool(capabilities.get("web_search", True))
+        options = self._collection_options(search_supported)
+        if options is None:
+            return
+        domain, subdomain, count, web_search = options
+
         try:
-            secrets = system_secret_store()
-            api_key = secrets.get(provider["provider_id"])
+            api_key = system_secret_store().get(provider["provider_id"])
             if not api_key:
                 QMessageBox.warning(self, "缺少 API Key", "请先在系统凭据存储中配置 API Key")
                 return
             client = ResponsesClient(provider["base_url"], api_key, provider["model"], provider["endpoint"], provider["timeout_seconds"], provider["headers"])
-            capabilities = provider["capabilities"]
-            self.collect_ai_future = client.create_async(f"请为专业领域“{domain.strip()}”整理常用术语、缩写和技术表达，返回 JSON 数组，每项包含 term、pinyin、category、description。", web_search=capabilities.get("web_search", True), max_output_tokens=provider["max_output_tokens"] if capabilities.get("max_output_tokens", True) else None, temperature=provider["temperature"] if capabilities.get("temperature", True) else None)
+            scope = f"{domain} / {subdomain}" if subdomain else domain
+            self.collect_ai_limit = count
+            prompt = (
+                f"请为专业领域“{scope}”整理至多 {self.collect_ai_limit} 个常用术语、缩写和技术表达。"
+                "返回 JSON 数组，每项包含 term、pinyin、category、description；如有来源可附 source_url。"
+            )
+            self.collect_ai_future = client.create_async(
+                prompt,
+                web_search=web_search,
+                max_output_tokens=provider["max_output_tokens"] if capabilities.get("max_output_tokens", True) else None,
+                temperature=provider["temperature"] if capabilities.get("temperature", True) else None,
+            )
             self.collect_ai_provider = provider["name"]
+            self.ai_collect_button.setEnabled(False)
             self.ai_cancel_button.setEnabled(True)
-            self._poll_ai_collection()
+            self.collect_ai_timer.start()
         except Exception as exc:
             QMessageBox.critical(self, "AI 采集失败", str(exc))
 
+    def _collection_options(self, search_supported: bool) -> tuple[str, str, int, bool] | None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("AI 采集")
+        form = QFormLayout(dialog)
+        domain = QLineEdit(dialog)
+        subdomain = QLineEdit(dialog)
+        count = QSpinBox(dialog)
+        count.setRange(1, 30)
+        count.setValue(20)
+        web_search = QCheckBox(dialog)
+        web_search.setEnabled(search_supported)
+        web_search.setChecked(search_supported)
+        if not search_supported:
+            web_search.setText("当前供应商已停用网页检索")
+        form.addRow("专业领域", domain)
+        form.addRow("子领域（可选）", subdomain)
+        form.addRow("采集数量", count)
+        form.addRow("网页检索", web_search)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, parent=dialog)
+        start = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        start.setText("采集")
+        start.setEnabled(False)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        domain.textChanged.connect(lambda value: start.setEnabled(bool(value.strip())))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return None
+            return domain.text().strip(), subdomain.text().strip(), count.value(), web_search.isChecked()
+        finally:
+            dialog.deleteLater()
+
+    def _reset_ai_collection(self) -> None:
+        self.collect_ai_future = None
+        self.collect_ai_timer.stop()
+        self.ai_collect_button.setEnabled(True)
+        self.ai_cancel_button.setEnabled(False)
+
     def _poll_ai_collection(self) -> None:
         future = self.collect_ai_future
-        if not future.done():
-            QTimer.singleShot(50, self._poll_ai_collection)
+        if future is None or not future.done():
             return
-        self.ai_cancel_button.setEnabled(False)
+        self._reset_ai_collection()
         if future.cancelled():
             return
         try:
-            candidates = extract_vocabulary_candidates(future.result())
+            candidates = extract_vocabulary_candidates(future.result())[:self.collect_ai_limit]
             if not candidates:
                 QMessageBox.information(self, "没有候选词条", "模型没有返回可解析的 JSON 词条")
                 return
-            preview = "\n".join(f"{item['term']}  {item.get('category', '')}  {'已验证' if item.get('verified_by_search') else '未验证'}  {item.get('source_url') or ''}" for item in candidates[:30])
+            preview = "\n".join(f"{item['term']}  {item.get('category', '')}  {'已验证' if item.get('verified_by_search') else '未验证'}  {item.get('source_url') or ''}" for item in candidates)
             answer = QMessageBox.question(self, "AI 采集预览", preview + "\n\n确认导入这些词条吗？")
             if answer == QMessageBox.StandardButton.Yes:
                 self._commit_preview(self.db.preview(candidates, "ai_collection", self.collect_ai_provider))
-                self._refresh_corpus(); self._refresh_home()
+                self._refresh_corpus()
+                self._refresh_home()
         except Exception as exc:
             QMessageBox.critical(self, "AI 采集失败", str(exc))
 
     def _cancel_ai_collection(self) -> None:
-        future = getattr(self, "collect_ai_future", None)
-        if future is not None and future.cancel():
-            self.ai_cancel_button.setEnabled(False)
-            QMessageBox.information(self, "已取消", "AI 采集请求已取消")
+        future = self.collect_ai_future
+        if future is None:
+            return
+        future.cancel()
+        self._reset_ai_collection()
+        QMessageBox.information(self, "已取消", "采集结果已丢弃。已发给供应商的请求可能仍在执行。")
 
     def _commit_preview(self, preview) -> None:
         self.db.import_confirmed(preview)

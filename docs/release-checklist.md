@@ -36,9 +36,10 @@
 
 - [x] Weasel 提交桥源码接入。
 - [x] Windows 构建脚本。
-- [ ] Windows 11 + Visual Studio 或 LLVM 构建。
-- [ ] TSF 注册和安装包。
-- [ ] 普通输入、候选选择、翻页和提交事件实测。
+- [x] Windows 11 + Visual Studio 2022 的 x64 和 Win32 构建。
+- [x] Windows 安装包生成、安装及 TSF 注册。
+- [x] 专用 Windows 编辑窗口全拼选词、Alt 切换和提交事件。
+- [ ] 跨应用候选界面、翻页和状态栏实测。
 
 ## 双端同步
 

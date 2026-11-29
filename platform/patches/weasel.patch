@@ -1,75 +1,209 @@
-diff --git a/WeaselTSF/EditSession.cpp b/WeaselTSF/EditSession.cpp
-index 4e31c70..3a716ab 100644
---- a/WeaselTSF/EditSession.cpp
-+++ b/WeaselTSF/EditSession.cpp
-@@ -2,6 +2,8 @@
- #include "WeaselTSF.h"
- #include "CandidateList.h"
+diff --git a/WeaselTSF/Composition.cpp b/WeaselTSF/Composition.cpp
+index 5f4bfdb3a9aaf42b9a5a9ae2ca8b304e64aa2075..89f78feb797251a78268a3ede2332a688c335483 100644
+--- a/WeaselTSF/Composition.cpp
++++ b/WeaselTSF/Composition.cpp
+@@ -3,6 +3,7 @@
+ #include "EditSession.h"
  #include "ResponseParser.h"
+ #include "CandidateList.h"
 +#include "SKTCommitEvent.h"
-+#include "WeaselUtility.h"
  
- STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
-   // get commit string from server
-@@ -34,6 +36,9 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
-                           _fCUASWorkaroundEnabled && !config.inline_preedit);
-       }
-       _InsertText(_pEditSessionContext, commit);
-+      const std::string committed_utf8 = wtou8(commit);
-+      skt_commit_event_push(committed_utf8.c_str());
-+    skt_commit_event_send_learning_text(committed_utf8.c_str());
-       // Keep the candidate UI alive while the replacement composition is
-       // being created; otherwise the key-down path destroys the old window
-       // and the new one cannot be positioned until key-up.
+ /* Start Composition */
+ class CStartCompositionEditSession : public CEditSession {
+@@ -362,6 +363,8 @@ STDMETHODIMP CInsertTextEditSession::DoEditSession(TfEditCookie ec) {
+                              static_cast<LONG>(_text.length()))))
+     return E_FAIL;
+ 
++  skt_commit_event_send_learning_text(_text);
++
+   /* update the selection to an insertion point just past the inserted text. */
+   pRange->Collapse(ec, TF_ANCHOR_END);
+ 
+diff --git a/WeaselTSF/KeyEvent.cpp b/WeaselTSF/KeyEvent.cpp
+index 8eb062e99f6d33add5650be7b53680a27650b1d5..cbe28c0cdec72f1723e29445f66c67977a63339d 100644
+--- a/WeaselTSF/KeyEvent.cpp
++++ b/WeaselTSF/KeyEvent.cpp
+@@ -1,4 +1,4 @@
+-﻿#include "stdafx.h"
++#include "stdafx.h"
+ #include <KeyEvent.h>
+ 
+ bool ConvertKeyEvent(UINT vkey,
+@@ -85,7 +85,7 @@ ibus::Keycode TranslateKeycode(UINT vkey, KeyInfo kinfo) {
+         return ibus::Control_L;
+     }
+     case VK_MENU:
+-      return ibus::Alt_L;
++      return kinfo.isExtended ? ibus::Alt_R : ibus::Alt_L;
+     case VK_PAUSE:
+       return ibus::Pause;
+     case VK_CAPITAL:
 diff --git a/WeaselTSF/SKTCommitEventHttp.cpp b/WeaselTSF/SKTCommitEventHttp.cpp
 new file mode 100644
-index 0000000..13536f9
+index 0000000000000000000000000000000000000000..741164d45b559bbcd5a60257838719b898eaf22b
 --- /dev/null
 +++ b/WeaselTSF/SKTCommitEventHttp.cpp
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,158 @@
 +#include "stdafx.h"
 +#include "SKTCommitEvent.h"
 +
-+#include <windows.h>
 +#include <winhttp.h>
 +
-+#include <string>
-+#include <thread>
++#include <climits>
++#include <deque>
++#include <mutex>
 +
 +#pragma comment(lib, "winhttp.lib")
 +
 +namespace {
-+std::string json_escape(const char* value) {
-+  std::string escaped;
-+  for (const unsigned char* p = reinterpret_cast<const unsigned char*>(value); p && *p; ++p) {
-+    if (*p == '\\' || *p == '"') escaped.push_back('\\');
-+    escaped.push_back(static_cast<char>(*p));
++constexpr INTERNET_PORT kDefaultLearningPort = 8765;
++constexpr size_t kMaxPendingCommits = 64;
++
++std::mutex queue_mutex;
++std::deque<std::wstring> pending_commits;
++bool relay_scheduled = false;
++
++struct HttpHandleCloser {
++  void operator()(HINTERNET handle) const noexcept {
++    WinHttpCloseHandle(handle);
 +  }
-+  return escaped;
-+}
++};
++using HttpHandle = std::unique_ptr<void, HttpHandleCloser>;
++
++INTERNET_PORT LearningPort() {
++  wchar_t value[6];
++  const DWORD length =
++      GetEnvironmentVariableW(L"SKT_IME_LEARNING_PORT", value, _countof(value));
++  if (length == 0)
++    return kDefaultLearningPort;
++  if (length >= _countof(value))
++    return 0;
++
++  unsigned port = 0;
++  for (DWORD i = 0; i < length; ++i) {
++    if (value[i] < L'0' || value[i] > L'9')
++      return 0;
++    port = port * 10 + (value[i] - L'0');
++  }
++  return port <= 65535 ? static_cast<INTERNET_PORT>(port) : 0;
 +}
 +
-+extern "C" void skt_commit_event_send_learning_text(const char* utf8_text) {
-+  if (!utf8_text || !*utf8_text) return;
-+  const std::string body = std::string("{\"text\":\"") + json_escape(utf8_text) + "\"}";
-+  std::thread([body] {
-+    HINTERNET session = WinHttpOpen(L"SKT-IME/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
-+    if (!session) return;
-+    HINTERNET connection = WinHttpConnect(session, L"127.0.0.1", 8765, 0);
-+    if (!connection) { WinHttpCloseHandle(session); return; }
-+    HINTERNET request = WinHttpOpenRequest(connection, L"POST", L"/learning/commit", nullptr, nullptr, nullptr, 0);
-+    if (request) {
-+      const wchar_t* headers = L"Content-Type: application/json\r\n";
-+      WinHttpSendRequest(request, headers, static_cast<DWORD>(-1L), const_cast<char*>(body.data()), static_cast<DWORD>(body.size()), static_cast<DWORD>(body.size()), 0);
-+      WinHttpReceiveResponse(request, nullptr);
-+      WinHttpCloseHandle(request);
++std::string JsonBody(const std::wstring& text) {
++  constexpr char kHex[] = "0123456789abcdef";
++  if (text.size() > INT_MAX)
++    return {};
++  const int length = static_cast<int>(text.size());
++  const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
++                                      text.data(), length, nullptr, 0,
++                                      nullptr, nullptr);
++  if (size <= 0)
++    return {};
++
++  std::string utf8(size, '\0');
++  if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), length,
++                          utf8.data(), size, nullptr, nullptr) != size)
++    return {};
++
++  std::string body = "{\"text\":\"";
++  for (const unsigned char byte : utf8) {
++    if (byte < 0x20) {
++      body += "\\u00";
++      body += kHex[byte >> 4];
++      body += kHex[byte & 0x0f];
++    } else {
++      if (byte == '\\' || byte == '"')
++        body += '\\';
++      body += static_cast<char>(byte);
 +    }
-+    WinHttpCloseHandle(connection);
-+    WinHttpCloseHandle(session);
-+  }).detach();
++  }
++  body += "\"}";
++  return body;
++}
++
++void SendLearningText(const std::wstring& text) {
++  const auto port = LearningPort();
++  if (port == 0)
++    return;
++  auto body = JsonBody(text);
++  if (body.empty() || body.size() > MAXDWORD)
++    return;
++
++  const HttpHandle session(WinHttpOpen(L"SKT-IME/1.0",
++                                      WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr,
++                                      nullptr, 0));
++  if (!session || !WinHttpSetTimeouts(session.get(), 1000, 1000, 1500, 1500))
++    return;
++  const HttpHandle connection(
++      WinHttpConnect(session.get(), L"127.0.0.1", port, 0));
++  if (!connection)
++    return;
++  const HttpHandle request(WinHttpOpenRequest(
++      connection.get(), L"POST", L"/learning/commit", nullptr, nullptr,
++      WINHTTP_DEFAULT_ACCEPT_TYPES, 0));
++  if (!request)
++    return;
++  DWORD redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
++  if (!WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY,
++                        &redirect_policy, sizeof(redirect_policy)))
++    return;
++  constexpr wchar_t kHeaders[] = L"Content-Type: application/json\r\n";
++  const auto body_size = static_cast<DWORD>(body.size());
++  if (WinHttpSendRequest(request.get(), kHeaders, _countof(kHeaders) - 1,
++                         body.data(), body_size, body_size, 0)) {
++    WinHttpReceiveResponse(request.get(), nullptr);
++  }
++}
++
++void CALLBACK Relay(PTP_CALLBACK_INSTANCE callback, void* context) {
++  // Keep the DLL mapped until this callback has returned, even if TSF unloads.
++  FreeLibraryWhenCallbackReturns(callback, static_cast<HMODULE>(context));
++  for (;;) {
++    std::wstring text;
++    {
++      const std::lock_guard<std::mutex> guard(queue_mutex);
++      if (pending_commits.empty()) {
++        relay_scheduled = false;
++        return;
++      }
++      text.swap(pending_commits.front());
++      pending_commits.pop_front();
++    }
++    try {
++      SendLearningText(text);
++    } catch (...) {
++      // Learning is best effort and must not affect application input.
++    }
++  }
++}
++}  // namespace
++
++void skt_commit_event_send_learning_text(const std::wstring& text) noexcept {
++  if (text.empty())
++    return;
++  try {
++    const std::lock_guard<std::mutex> guard(queue_mutex);
++    if (pending_commits.size() == kMaxPendingCommits)
++      return;
++    pending_commits.push_back(text);
++    if (relay_scheduled)
++      return;
++
++    HMODULE module = nullptr;
++    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
++                           reinterpret_cast<LPCWSTR>(&queue_mutex), &module)) {
++      if (TrySubmitThreadpoolCallback(Relay, module, nullptr)) {
++        relay_scheduled = true;
++        return;
++      }
++      FreeLibrary(module);
++    }
++    pending_commits.pop_back();
++  } catch (...) {
++    // A queue allocation failure must not interrupt a confirmed commit.
++  }
 +}
 diff --git a/WeaselTSF/WeaselTSF.vcxproj b/WeaselTSF/WeaselTSF.vcxproj
-index 3ed8045..241511a 100644
+index 3ed804531acd609e481396dd4ce3c3f1af3df302..241511af060fad233cf3df6e4143ddcb072440e9 100644
 --- a/WeaselTSF/WeaselTSF.vcxproj
 +++ b/WeaselTSF/WeaselTSF.vcxproj
 @@ -457,6 +457,7 @@
@@ -80,13 +214,99 @@ index 3ed8045..241511a 100644
      <ClCompile Include="EnumDisplayAttributeInfo.cpp" />
      <ClCompile Include="Globals.cpp" />
      <ClCompile Include="KeyEvent.cpp" />
+diff --git a/WeaselTSF/WeaselTSF.vcxproj.filters b/WeaselTSF/WeaselTSF.vcxproj.filters
+index 14c6cc41f095e374a8f8eaded7e0dd8369d60621..427b14c9732c935a1b1ae009aaf3a1baf3064e0c 100644
+--- a/WeaselTSF/WeaselTSF.vcxproj.filters
++++ b/WeaselTSF/WeaselTSF.vcxproj.filters
+@@ -51,6 +51,9 @@
+     <ClCompile Include="EditSession.cpp">
+       <Filter>Source Files</Filter>
+     </ClCompile>
++    <ClCompile Include="SKTCommitEventHttp.cpp">
++      <Filter>Source Files</Filter>
++    </ClCompile>
+     <ClCompile Include="Composition.cpp">
+       <Filter>Source Files</Filter>
+     </ClCompile>
 diff --git a/include/SKTCommitEvent.h b/include/SKTCommitEvent.h
 new file mode 100644
-index 0000000..92a44ec
+index 0000000000000000000000000000000000000000..409320c921bdfc3bc406d24d34598513f19f6cbd
 --- /dev/null
 +++ b/include/SKTCommitEvent.h
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,5 @@
 +#pragma once
 +
-+extern "C" void skt_commit_event_push(const char* utf8_text);
-+extern "C" void skt_commit_event_send_learning_text(const char* utf8_text);
++#include <string>
++
++void skt_commit_event_send_learning_text(const std::wstring& text) noexcept;
+diff --git a/output/install.nsi b/output/install.nsi
+index b00ca910377c62e40ec4c6d1a276bb4fb50c8ab8..82a04941b3a03e15f56eae5b70dea689fef1d30e 100644
+--- a/output/install.nsi
++++ b/output/install.nsi
+@@ -176,6 +176,8 @@ call_uninstaller:
+   ; recover back to 32bit view
+   SetRegView 32
+   ; Remove files and uninstaller
++  Delete  "$R1\rime-plugins\librime-skt_ime.dll"
++  RMDir   "$R1\rime-plugins"
+   Delete  "$R1\data\opencc\*.*"
+   Delete  "$R1\data\*.*"
+   Delete  "$R1\*.*"
+@@ -196,6 +198,14 @@ FunctionEnd
+ ; overwrite the old one automatically)
+ InstallDirRegKey HKLM "Software\Rime\Weasel" "InstallDir"
+ 
++!macro InstallSktImePlugin SOURCE_DIR
++  !if /FileExists "${SOURCE_DIR}\rime-plugins\librime-skt_ime.dll"
++    SetOutPath "$INSTDIR\rime-plugins"
++    File "${SOURCE_DIR}\rime-plugins\librime-skt_ime.dll"
++    SetOutPath "$INSTDIR"
++  !endif
++!macroend
++
+ ; The stuff to install
+ Section "Weasel"
+ 
+@@ -252,16 +262,19 @@ program_files:
+       File "WeaselDeployer.exe"
+       File "WeaselServer.exe"
+       File "rime.dll"
++      !insertmacro InstallSktImePlugin "."
+       File "WinSparkle.dll"
+     ${ElseIf} ${IsNativeAMD64}
+       File "WeaselDeployer.exe"
+       File "WeaselServer.exe"
+       File "rime.dll"
++      !insertmacro InstallSktImePlugin "."
+       File "WinSparkle.dll"
+     ${Else}
+       File "Win32\WeaselDeployer.exe"
+       File "Win32\WeaselServer.exe"
+       File "Win32\rime.dll"
++      !insertmacro InstallSktImePlugin "Win32"
+       File "Win32\WinSparkle.dll"
+     ${Endif}
+   ; install x64 build for NativeAMD64_BELLOW_WINDOWS11
+@@ -270,11 +283,13 @@ program_files:
+       File "WeaselDeployer.exe"
+       File "WeaselServer.exe"
+       File "rime.dll"
++      !insertmacro InstallSktImePlugin "."
+       File "WinSparkle.dll"
+     ${Else}
+       File "Win32\WeaselDeployer.exe"
+       File "Win32\WeaselServer.exe"
+       File "Win32\rime.dll"
++      !insertmacro InstallSktImePlugin "Win32"
+       File "Win32\WinSparkle.dll"
+     ${Endif}
+   ${Endif}
+@@ -395,6 +410,8 @@ Section "Uninstall"
+ 
+   ; Remove files and uninstaller
+   SetOutPath $TEMP
++  Delete  "$INSTDIR\rime-plugins\librime-skt_ime.dll"
++  RMDir   "$INSTDIR\rime-plugins"
+   Delete  "$INSTDIR\data\opencc\*.*"
+   Delete  "$INSTDIR\data\*.*"
+   Delete  "$INSTDIR\*.*"

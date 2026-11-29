@@ -4,8 +4,10 @@ import argparse
 import json
 import time
 import uuid
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
 from .core import CorpusDB, ResponsesClient, SyncStore, extract_vocabulary_candidates, parse_file, segment_confirmed_text
@@ -19,7 +21,8 @@ class LocalService:
         self.secrets = secret_store or system_secret_store()
         self.rime_dict_path = Path(rime_dict_path) if rime_dict_path else None
         self.prefs_snapshot_path = Path(prefs_snapshot_path) if prefs_snapshot_path else None
-        self.ai_jobs = {}
+        self.ai_jobs: dict[str, Future | None] = {}
+        self.ai_jobs_lock = Lock()
         self.refresh_native_artifacts()
 
     def close(self) -> None:
@@ -113,7 +116,8 @@ class LocalService:
             if bool(body.get("async")):
                 job_id = str(uuid.uuid4())
                 future = client.create_async(str(body.get("input", "")), web_search=use_web_search, max_output_tokens=max_output_tokens, temperature=temperature)
-                self.ai_jobs[job_id] = future
+                with self.ai_jobs_lock:
+                    self.ai_jobs[job_id] = future
                 return 202, {"status": "queued", "job_id": job_id}
             try:
                 response = client.create(str(body.get("input", "")), web_search=use_web_search, max_output_tokens=max_output_tokens, temperature=temperature)
@@ -122,21 +126,31 @@ class LocalService:
             return 200, {"status": "ok", "response": response}
         if method == "GET" and route.startswith("/ai/jobs/"):
             job_id = route.rsplit("/", 1)[-1]
-            future = self.ai_jobs.get(job_id)
-            if future is None:
-                return 404, {"error": "job_not_found"}
-            if not future.done():
-                return 200, {"status": "pending", "job_id": job_id}
+            with self.ai_jobs_lock:
+                if job_id not in self.ai_jobs:
+                    return 404, {"error": "job_not_found"}
+                future = self.ai_jobs[job_id]
+                if future is None:
+                    return 200, {"status": "cancelled", "job_id": job_id}
+                if not future.done():
+                    return 200, {"status": "pending", "job_id": job_id}
             try:
                 return 200, {"status": "ok", "job_id": job_id, "response": future.result()}
             except Exception as exc:
                 return 200, {"status": "error", "job_id": job_id, "error": "provider_request_failed", "message": str(exc)[:300]}
         if method == "POST" and route.startswith("/ai/jobs/") and route.endswith("/cancel"):
             job_id = route.split("/")[-2]
-            future = self.ai_jobs.get(job_id)
-            if future is None:
-                return 404, {"error": "job_not_found"}
-            return 200, {"status": "cancelled" if future.cancel() else ("completed" if future.done() else "pending"), "job_id": job_id}
+            with self.ai_jobs_lock:
+                if job_id not in self.ai_jobs:
+                    return 404, {"error": "job_not_found"}
+                future = self.ai_jobs[job_id]
+                if future is None:
+                    return 200, {"status": "cancelled", "job_id": job_id}
+                if future.done():
+                    return 200, {"status": "completed", "job_id": job_id}
+                self.ai_jobs[job_id] = None
+            future.cancel()
+            return 200, {"status": "cancelled", "job_id": job_id}
         if method == "POST" and route == "/corpus/preview":
             source = Path(body["path"])
             preview = self.db.preview(parse_file(source), body.get("source_type", "file_import"), source.name)

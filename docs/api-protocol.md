@@ -11,7 +11,7 @@
 - `POST /ai/request` 执行一次 Responses API 请求。
 - `POST /ai/request` 携带 `async: true` 时返回 `202` 和 `job_id`。
 - `GET /ai/jobs/{job_id}` 查询异步请求状态。
-- `POST /ai/jobs/{job_id}/cancel` 请求取消尚未开始的异步任务。
+- `POST /ai/jobs/{job_id}/cancel` 取消排队中的异步任务，或停止接收运行中任务的结果。取消后查询和重复取消均返回 `cancelled`。已发出的供应商请求可能继续执行，取消已经完成的任务会返回 `completed`。
 - `POST /ai/collect/preview` 只解析候选词条并要求用户确认，不能直接写入语料库。
 
 ## 语料库

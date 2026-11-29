@@ -14,15 +14,9 @@
 
 ## Windows 验收步骤
 
-在 Windows 11 PowerShell 中执行：
-
-```powershell
-git submodule update --init --recursive
-pwsh -File scripts/build-windows-core.ps1
-```
-
-随后打开 `work/weasel/weasel.sln`，构建 `Release` 目标，确认 WeaselTSF 包含
-`SKTCommitEventHttp.cpp` 并链接 `winhttp.lib`。安装后验证 TSF 注册、中文全拼、候选选择、翻页、提交事件、本地服务转发，以及按下 Windows `Alt` 在全角/半角标点间切换。
+按 [Windows 构建说明](build-windows.md) 生成并安装 Win32/x64 安装包。确认 TSF 注册后，
+在记事本和浏览器实际输入，检查全拼候选、翻页、数字选词和提交事件。左右 Alt 单独按下并释放应切换全角状态，
+Alt 组合键仍由应用处理。中英文的全角和半角状态都应输出 ASCII 中括号；中文全角句号应为 `。`。
 
 ## 真实 API 验收
 

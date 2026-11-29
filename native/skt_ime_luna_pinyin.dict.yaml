@@ -1,0 +1,9 @@
+---
+name: skt_ime_luna_pinyin
+version: "1.0"
+sort: by_weight
+use_preset_vocabulary: true
+import_tables:
+  - luna_pinyin
+  - skt_ime_personal
+...

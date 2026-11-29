@@ -13,6 +13,7 @@ import math
 import sqlite3
 import tempfile
 import uuid
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -75,8 +76,7 @@ def export_rime_dict(rows: list[tuple[str, str, float]]) -> str:
     return "\n".join(header + [f"{t}\t{p}\t{w:g}" for t, p, w in rows]) + "\n"
 
 def main() -> None:
-    with tempfile.TemporaryDirectory() as td:
-        db = sqlite3.connect(Path(td) / "phase0.db")
+    with tempfile.TemporaryDirectory() as td, closing(sqlite3.connect(Path(td) / "phase0.db")) as db:
         db.executescript(SCHEMA)
         device = "phase0-device"
         entry_id = str(uuid.uuid4())

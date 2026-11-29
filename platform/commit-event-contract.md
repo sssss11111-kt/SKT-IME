@@ -1,27 +1,26 @@
 # SKT-IME commit event contract
 
-Both frontends use the same sequence after every librime update.
+The Windows and macOS bridges send confirmed text to the local learning service
+with `POST /learning/commit` and a UTF-8 JSON body containing a `text` field.
+The service segments the text and stores aggregate statistics.
 
-1. Call `get_commit(session, &commit)`.
-2. If a commit is available, copy the UTF-8 text immediately.
-3. Free the Rime commit structure.
-4. Push the copied text into `CommitEventQueue`.
-5. A background relay segments the confirmed text through `POST /learning/commit`; the service stores only aggregate terms.
+## Windows (Weasel)
 
-The queue is intentionally independent of SQLite, HTTP and API credentials.
-It prevents a network or database delay from blocking TSF or InputMethodKit key handling.
+The TSF insertion edit session queues the text after `ITfRange::SetText`
+succeeds. One background callback drains up to 64 waiting events in order per
+host process. The callback holds a DLL reference until it returns. WinHTTP
+connects directly to loopback with bounded timeouts and disables redirects.
+Queue overflow, a stopped service and transport failures drop learning events.
 
-Weasel already performs commit extraction in `WeaselTSF/EditSession.cpp`. Squirrel performs it in `SquirrelInputController.rimeConsumeCommittedText()`. The first platform integration should call the queue at those two points.
+The bridge defaults to `127.0.0.1:8765`. To use another port, give the local
+service `--port PORT` and set `SKT_IME_LEARNING_PORT=PORT` in the environment
+inherited by the applications hosting TSF. Restart those applications after
+changing the environment. The WinHTTP bridge links directly into WeaselTSF.
 
-The macOS bridge reference implementation also sends the confirmed text to the
-local service asynchronously. The network request never runs on the input
-handling path.
+## macOS (Squirrel)
 
-The Weasel bridge uses WinHTTP from a detached worker with the same local
-endpoint. A stopped local service therefore leaves normal input handling
-available while learning simply skips that commit.
-
-The macOS bridge reference implementation is
-`platform/macos/SKTCommitEventBridge.swift`. It resolves the exported symbol
-at runtime so Squirrel does not need to link directly against the optional
-SKT-IME plugin at build time.
+Squirrel collects the confirmed Rime commit in
+`SquirrelInputController.rimeConsumeCommittedText()`. Its bridge resolves the
+optional native plugin symbol at runtime and sends the text asynchronously
+using URLSession. The reference bridge is
+`platform/macos/SKTCommitEventBridge.swift`.

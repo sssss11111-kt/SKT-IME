@@ -5,8 +5,8 @@ The filter receives a librime `Translation` and a read-only score provider.
 The provider is intentionally abstract so the Windows and macOS frontends can
 share the same scoring contract while the local Python service owns SQLite.
 
-This file is not enabled in an upstream schema yet. It must be compiled against
-the pinned librime headers and tested with a mock Translation before activation.
+Compile it against the pinned librime headers. The module registers the
+`skt_personal_filter` and `skt_ime_keys` schema components.
 
 ## Local syntax check
 
@@ -33,9 +33,10 @@ clang++ -std=c++17 -dynamiclib -fPIC \
   -o <librime>/build/lib/librime-skt_ime.dylib
 ```
 
-The resulting dylib loads successfully with macOS `ctypes`. The score provider
-is currently a quality-preserving default provider. SQLite-backed provider
-state and schema activation remain separate integration tasks.
+The native filter reads the preference snapshot exported by the local service.
+By default it looks for `skt_ime_preferences.tsv` in the active Rime user data
+directory. Set `SKT_IME_PREFS_SNAPSHOT` to use a different path. An updated
+snapshot applies to new candidate lists without restarting the input method.
 
 The native target can also be built with CMake. Pass the librime source and
 build directories through `LIBRIME_SOURCE_DIR` and `LIBRIME_BUILD_DIR`. The
@@ -65,11 +66,20 @@ SKT-IME filter into the schema and runs a real Rime API session:
 
 ## Schema activation
 
-Copy `skt_ime.schema.yaml` into the user schema patch directory and deploy the
-selected Rime schema after installing the plugin. The patch adds
-`skt_personal_filter` to `engine/filters`. The plugin file must be placed in the
-`rime-plugins` directory visible to the librime runtime.
+For Luna Pinyin, install `skt_ime.schema.yaml` as
+`luna_pinyin.custom.yaml` in the Rime user data directory. If the user already
+has that file, merge the patch entries into it. Copy
+`skt_ime_luna_pinyin.dict.yaml` into the same directory and let SKT-IME export
+`skt_ime_personal.dict.yaml` there before deploying the schema. Redeploy after
+the personal dictionary changes to compile the updated terms.
 
-The patch also forces ASCII `[` and `]` in both shape modes and binds the
-Windows `Alt` key to the Rime `full_shape` option. Windows acceptance testing
-must confirm that no shell shortcut consumes the key event first.
+Install the plugin in the librime runtime's `rime-plugins` directory. The
+patch makes both brackets ASCII in every input mode and toggles half/full
+width when Alt is pressed and released by itself. Alt shortcuts continue
+through the usual key processing path.
+
+The Windows regression probe in `tests/windows_schema_smoke.cc` uses the real
+engine and plugin loader. It takes the shared and user data directories. The
+user fixture needs the Luna Pinyin patch, both dictionary files, and the
+synthetic personal phrase `測試私詞藍鯨` with code `ni hao`. Use a fresh user
+directory so the probe can create and remove its own preference snapshot.

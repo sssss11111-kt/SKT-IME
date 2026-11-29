@@ -1,13 +1,25 @@
-# Apply this patch to the selected schema after the plugin is installed.
+# Install as luna_pinyin.custom.yaml after installing the plugin and dictionaries.
 patch:
+  engine/processors/@before 0: skt_ime_keys
   engine/filters/+:
     - skt_personal_filter
-  punctuator:
-    full_shape:
-      '[': '['
-      ']': ']'
-    half_shape:
-      '[': '['
-      ']': ']'
-  key_binder/bindings/+:
-    - { when: always, accept: Alt, toggle: full_shape }
+  translator/dictionary: skt_ime_luna_pinyin
+  pinyin/dictionary: skt_ime_luna_pinyin
+  punctuator/full_shape/+:
+    ',': { commit: '，' }
+    '.': { commit: '。' }
+    '(': '（'
+    ')': '）'
+    ':': { commit: '：' }
+    ';': { commit: '；' }
+    '?': { commit: '？' }
+    '!': { commit: '！' }
+  punctuator/half_shape/+:
+    ',': { commit: ',' }
+    '.': { commit: '.' }
+    '(': '('
+    ')': ')'
+    ':': { commit: ':' }
+    ';': { commit: ';' }
+    '?': { commit: '?' }
+    '!': { commit: '!' }

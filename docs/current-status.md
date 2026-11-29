@@ -23,14 +23,14 @@
 - 个人语料库页面已支持编辑拼音、分类和权重，编辑结果会生成同步更新事件。
 - 学习统计增量、标点规则和 AI/学习开关设置已接入同步事件，跨数据库合并测试通过。
 - 控制中心支持每分钟自动同步开关和手动立即同步。
-- native 插件已提供独立 CMake 目标，macOS 构建验证通过，Windows 脚本会在 librime 后构建并复制插件。
+- native 插件已提供独立 CMake 目标，Windows x64、Win32 均完成插件构建及加载；macOS 构建此前已通过。
 - 本地服务支持配置 Rime 个人词典和 native 偏好快照路径，导入、删除、学习提交和同步合并后会自动原子刷新。
 - AI 供应商页面已支持最大输出、温度、自定义 Headers，配置测试通过异步 Responses 请求执行。
 - 控制中心支持学习数据导出和标点规则 JSON 导入/导出。
 - AI 采集结果只有在 Responses citation 中出现对应 URL 时才标记为网络验证，模型自行生成的 URL 会保留来源字段但保持未验证状态。
-- AI 本地服务支持异步任务状态查询和取消接口，协议记录在 `docs/api-protocol.md`。
+- AI 本地服务支持异步任务状态查询和取消。控制中心支持子领域、采集数量和每次请求的网页检索开关。取消后丢弃结果，已发出的请求可能继续运行。
 - `/learning/commit` 支持从已确认提交文本生成学习单元，只持久化聚合统计，不持久化原文。
-- Squirrel 使用 URLSession、Weasel 使用 WinHTTP 将已确认文本异步转发到本地学习接口，代码接入已完成，平台编译仍待实机验证。
+- Squirrel 使用 URLSession 转发已确认文本。Weasel 的 WinHTTP 队列在 Windows 实机验证了 TSF 提交、学习统计、控制字符 JSON 编码和停服时行为。
 - Windows/macOS 构建说明已分别整理到 `docs/build-windows.md` 和 `docs/build-macos.md`。
 - 控制中心可配置 Rime 词典和 native 偏好快照路径，并在数据变化后自动刷新。
 - 本地服务新增 `/corpus` 词条查询接口，支持关键词、分类和标签筛选。
@@ -52,13 +52,13 @@
 
 - `PersonalFilter` 已编译、加载并注册到 librime Registry，真实 `luna_pinyin` schema 会话和候选排序 smoke test 均已验证。
 - Squirrel 源码已接入提交桥，但完整 `.app`、签名和 `.pkg` 需要完整 Xcode。
-- Weasel 源码已接入提交桥，但完整 Windows 编译需要 Windows 11、Visual Studio 或 LLVM 和 Windows SDK。
+- Windows 11 上使用 Visual Studio 2022 完成 x64、Win32 构建与打包，两种架构各通过 194 项 librime 官方测试和 schema 冒烟测试。安装后已验证 TSF 配置注册、专用 Windows 编辑窗口全拼选词、Alt 全半角切换、ASCII 中括号、中文句号及异步学习转发。
 - AI 供应商请求已通过本地 mock 服务验证。真实 OpenAI/Qwen 有效 API Key 调用仍需用户凭据。
 
 ## 未完成
 
-- Windows 安装包和 macOS 安装包的实机验收。
-- 真实输入法安装后普通拼音输入、候选选择、翻页和提交事件端到端验收。
+- Windows 的跨应用输入、界面候选翻页、状态栏状态以及升级和卸载。
+- macOS 安装包、日常输入及提交事件的端到端验收。
 - 完整的 PySide6 视觉细化。
 - 发布、签名、升级和卸载流程。
 
