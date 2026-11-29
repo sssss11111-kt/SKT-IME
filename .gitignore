@@ -1,0 +1,26 @@
+# Local runtime data and credentials
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.skt-ime-device-id
+personal-ime-sync/
+*.pem
+*.key
+.env
+.env.*
+
+# Python and desktop build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+build/
+dist/
+*.egg-info/
+
+# Large upstream checkouts and generated librime artifacts.
+# Recreate them with scripts/bootstrap-upstream.sh.
+work/
