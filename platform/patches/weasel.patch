@@ -1,0 +1,92 @@
+diff --git a/WeaselTSF/EditSession.cpp b/WeaselTSF/EditSession.cpp
+index 4e31c70..3a716ab 100644
+--- a/WeaselTSF/EditSession.cpp
++++ b/WeaselTSF/EditSession.cpp
+@@ -2,6 +2,8 @@
+ #include "WeaselTSF.h"
+ #include "CandidateList.h"
+ #include "ResponseParser.h"
++#include "SKTCommitEvent.h"
++#include "WeaselUtility.h"
+ 
+ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
+   // get commit string from server
+@@ -34,6 +36,9 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
+                           _fCUASWorkaroundEnabled && !config.inline_preedit);
+       }
+       _InsertText(_pEditSessionContext, commit);
++      const std::string committed_utf8 = wtou8(commit);
++      skt_commit_event_push(committed_utf8.c_str());
++    skt_commit_event_send_learning_text(committed_utf8.c_str());
+       // Keep the candidate UI alive while the replacement composition is
+       // being created; otherwise the key-down path destroys the old window
+       // and the new one cannot be positioned until key-up.
+diff --git a/WeaselTSF/SKTCommitEventHttp.cpp b/WeaselTSF/SKTCommitEventHttp.cpp
+new file mode 100644
+index 0000000..13536f9
+--- /dev/null
++++ b/WeaselTSF/SKTCommitEventHttp.cpp
+@@ -0,0 +1,41 @@
++#include "stdafx.h"
++#include "SKTCommitEvent.h"
++
++#include <windows.h>
++#include <winhttp.h>
++
++#include <string>
++#include <thread>
++
++#pragma comment(lib, "winhttp.lib")
++
++namespace {
++std::string json_escape(const char* value) {
++  std::string escaped;
++  for (const unsigned char* p = reinterpret_cast<const unsigned char*>(value); p && *p; ++p) {
++    if (*p == '\\' || *p == '"') escaped.push_back('\\');
++    escaped.push_back(static_cast<char>(*p));
++  }
++  return escaped;
++}
++}
++
++extern "C" void skt_commit_event_send_learning_text(const char* utf8_text) {
++  if (!utf8_text || !*utf8_text) return;
++  const std::string body = std::string("{\"text\":\"") + json_escape(utf8_text) + "\"}";
++  std::thread([body] {
++    HINTERNET session = WinHttpOpen(L"SKT-IME/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
++    if (!session) return;
++    HINTERNET connection = WinHttpConnect(session, L"127.0.0.1", 8765, 0);
++    if (!connection) { WinHttpCloseHandle(session); return; }
++    HINTERNET request = WinHttpOpenRequest(connection, L"POST", L"/learning/commit", nullptr, nullptr, nullptr, 0);
++    if (request) {
++      const wchar_t* headers = L"Content-Type: application/json\r\n";
++      WinHttpSendRequest(request, headers, static_cast<DWORD>(-1L), const_cast<char*>(body.data()), static_cast<DWORD>(body.size()), static_cast<DWORD>(body.size()), 0);
++      WinHttpReceiveResponse(request, nullptr);
++      WinHttpCloseHandle(request);
++    }
++    WinHttpCloseHandle(connection);
++    WinHttpCloseHandle(session);
++  }).detach();
++}
+diff --git a/WeaselTSF/WeaselTSF.vcxproj b/WeaselTSF/WeaselTSF.vcxproj
+index 3ed8045..241511a 100644
+--- a/WeaselTSF/WeaselTSF.vcxproj
++++ b/WeaselTSF/WeaselTSF.vcxproj
+@@ -457,6 +457,7 @@
+       <CompileAsManaged Condition="'$(Configuration)|$(Platform)'=='Release|ARM'">false</CompileAsManaged>
+     </ClCompile>
+     <ClCompile Include="EditSession.cpp" />
++    <ClCompile Include="SKTCommitEventHttp.cpp" />
+     <ClCompile Include="EnumDisplayAttributeInfo.cpp" />
+     <ClCompile Include="Globals.cpp" />
+     <ClCompile Include="KeyEvent.cpp" />
+diff --git a/include/SKTCommitEvent.h b/include/SKTCommitEvent.h
+new file mode 100644
+index 0000000..92a44ec
+--- /dev/null
++++ b/include/SKTCommitEvent.h
+@@ -0,0 +1,4 @@
++#pragma once
++
++extern "C" void skt_commit_event_push(const char* utf8_text);
++extern "C" void skt_commit_event_send_learning_text(const char* utf8_text);
