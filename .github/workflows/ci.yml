@@ -1,0 +1,51 @@
+name: skt-ime-ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+
+  macos-native:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: brew install cmake boost
+      - run: ./scripts/build-macos-core.sh
+      - run: |
+          cmake native -B /tmp/skt-native-build \
+            -DLIBRIME_SOURCE_DIR="$PWD/work/librime" \
+            -DLIBRIME_BUILD_DIR="$PWD/work/librime/build" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/skt-native-build --config Release
+      - run: |
+          clang++ -std=c++17 native/tests/filter_smoke.cc \
+            -I work/librime/build/src -I work/librime/src \
+            -I work/librime/include -I /opt/homebrew/include \
+            -L work/librime/build/lib \
+            -Wl,-rpath,"$PWD/work/librime/build/lib" -lrime \
+            -o /tmp/skt_filter_smoke
+          /tmp/skt_filter_smoke
+      - run: ./scripts/schema-smoke-macos.sh
+
+  windows-source-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -v
+      - run: pwsh -File scripts/build-windows-core.ps1
