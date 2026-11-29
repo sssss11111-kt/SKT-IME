@@ -1,0 +1,110 @@
+diff --git a/Squirrel.xcodeproj/project.pbxproj b/Squirrel.xcodeproj/project.pbxproj
+index edde586..3e44282 100644
+--- a/Squirrel.xcodeproj/project.pbxproj
++++ b/Squirrel.xcodeproj/project.pbxproj
+@@ -10,6 +10,7 @@
+ 		2C6B9F9D2BCD086700E327DF /* librime-lua.dylib in Copy Rime plugins */ = {isa = PBXBuildFile; fileRef = 2C6B9F9A2BCD086700E327DF /* librime-lua.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+ 		2C6B9F9E2BCD086700E327DF /* librime-octagram.dylib in Copy Rime plugins */ = {isa = PBXBuildFile; fileRef = 2C6B9F9B2BCD086700E327DF /* librime-octagram.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+ 		2C6B9F9F2BCD086700E327DF /* librime-predict.dylib in Copy Rime plugins */ = {isa = PBXBuildFile; fileRef = 2C6B9F9C2BCD086700E327DF /* librime-predict.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
++		C0D1B2A40100000000000002 /* librime-skt_ime.dylib in Copy Rime plugins */ = {isa = PBXBuildFile; fileRef = C0D1B2A50100000000000002 /* librime-skt_ime.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+ 		441E637722B7E96F006DCCDD /* bopomofo_express.schema.yaml in Copy Shared Support Files */ = {isa = PBXBuildFile; fileRef = 441E636C22B7E90D006DCCDD /* bopomofo_express.schema.yaml */; };
+ 		441E637822B7E96F006DCCDD /* bopomofo_tw.schema.yaml in Copy Shared Support Files */ = {isa = PBXBuildFile; fileRef = 441E636722B7E90D006DCCDD /* bopomofo_tw.schema.yaml */; };
+ 		441E637922B7E96F006DCCDD /* bopomofo.schema.yaml in Copy Shared Support Files */ = {isa = PBXBuildFile; fileRef = 441E636822B7E90D006DCCDD /* bopomofo.schema.yaml */; };
+@@ -82,6 +83,7 @@
+ 		7B5488C91D2DACDF0056A1BE /* symbols.yaml in Copy Shared Support Files */ = {isa = PBXBuildFile; fileRef = 7B54883B1D2DAAD10056A1BE /* symbols.yaml */; };
+ 		B3216E5C2BF438F800E292D2 /* rime.pdf in Resources */ = {isa = PBXBuildFile; fileRef = B3216E5B2BF438F800E292D2 /* rime.pdf */; };
+ 		B35D2FE82BF00839009D156B /* BridgingFunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B35D2FE72BF00839009D156B /* BridgingFunctions.swift */; };
++		C0D1B2A30100000000000001 /* SKTCommitEventBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1B2A20100000000000001 /* SKTCommitEventBridge.swift */; };
+ 		B3A001022F260100009D156B /* ReservedProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A001012F260100009D156B /* ReservedProperty.swift */; };
+ 		B38E9B912BE9AE1E0036ABEF /* SquirrelApplicationDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38E9B902BE9AE1E0036ABEF /* SquirrelApplicationDelegate.swift */; };
+ 		B38E9B952BEAFEFD0036ABEF /* SquirrelInputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38E9B942BEAFEFD0036ABEF /* SquirrelInputController.swift */; };
+@@ -110,6 +112,7 @@
+ 				2C6B9F9D2BCD086700E327DF /* librime-lua.dylib in Copy Rime plugins */,
+ 				2C6B9F9E2BCD086700E327DF /* librime-octagram.dylib in Copy Rime plugins */,
+ 				2C6B9F9F2BCD086700E327DF /* librime-predict.dylib in Copy Rime plugins */,
++				C0D1B2A40100000000000002 /* librime-skt_ime.dylib in Copy Rime plugins */,
+ 			);
+ 			name = "Copy Rime plugins";
+ 			runOnlyForDeploymentPostprocessing = 0;
+@@ -228,6 +231,7 @@
+ 		2C6B9F9A2BCD086700E327DF /* librime-lua.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "librime-lua.dylib"; path = "lib/rime-plugins/librime-lua.dylib"; sourceTree = "<group>"; };
+ 		2C6B9F9B2BCD086700E327DF /* librime-octagram.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "librime-octagram.dylib"; path = "lib/rime-plugins/librime-octagram.dylib"; sourceTree = "<group>"; };
+ 		2C6B9F9C2BCD086700E327DF /* librime-predict.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "librime-predict.dylib"; path = "lib/rime-plugins/librime-predict.dylib"; sourceTree = "<group>"; };
++		C0D1B2A50100000000000002 /* librime-skt_ime.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "librime-skt_ime.dylib"; path = "lib/rime-plugins/librime-skt_ime.dylib"; sourceTree = "<group>"; };
+ 		441E636322B7E90C006DCCDD /* cangjie5.schema.yaml */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = cangjie5.schema.yaml; path = data/plum/cangjie5.schema.yaml; sourceTree = "<group>"; };
+ 		441E636422B7E90C006DCCDD /* terra_pinyin.dict.yaml */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = terra_pinyin.dict.yaml; path = data/plum/terra_pinyin.dict.yaml; sourceTree = "<group>"; };
+ 		441E636522B7E90C006DCCDD /* terra_pinyin.schema.yaml */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = terra_pinyin.schema.yaml; path = data/plum/terra_pinyin.schema.yaml; sourceTree = "<group>"; };
+@@ -300,6 +304,7 @@
+ 		B3216E5B2BF438F800E292D2 /* rime.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; name = rime.pdf; path = resources/rime.pdf; sourceTree = "<group>"; };
+ 		B32B80772BE7FAA200FCF3BC /* Squirrel.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; name = Squirrel.entitlements; path = resources/Squirrel.entitlements; sourceTree = "<group>"; };
+ 		B35D2FE72BF00839009D156B /* BridgingFunctions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BridgingFunctions.swift; path = sources/BridgingFunctions.swift; sourceTree = "<group>"; };
++		C0D1B2A20100000000000001 /* SKTCommitEventBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SKTCommitEventBridge.swift; path = sources/SKTCommitEventBridge.swift; sourceTree = "<group>"; };
+ 		B3A001012F260100009D156B /* ReservedProperty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ReservedProperty.swift; path = sources/ReservedProperty.swift; sourceTree = "<group>"; };
+ 		B38E9B8F2BE9AE1E0036ABEF /* Squirrel-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "Squirrel-Bridging-Header.h"; path = "sources/Squirrel-Bridging-Header.h"; sourceTree = "<group>"; };
+ 		B38E9B902BE9AE1E0036ABEF /* SquirrelApplicationDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SquirrelApplicationDelegate.swift; path = sources/SquirrelApplicationDelegate.swift; sourceTree = "<group>"; };
+@@ -347,6 +352,7 @@
+ 				B39771282BEDAF4A0093A49B /* SquirrelView.swift */,
+ 				B39771242BED899F0093A49B /* SquirrelConfig.swift */,
+ 				B35D2FE72BF00839009D156B /* BridgingFunctions.swift */,
++				C0D1B2A20100000000000001 /* SKTCommitEventBridge.swift */,
+ 				B3A001012F260100009D156B /* ReservedProperty.swift */,
+ 				B38E9B8F2BE9AE1E0036ABEF /* Squirrel-Bridging-Header.h */,
+ 			);
+@@ -388,6 +394,7 @@
+ 				2C6B9F9A2BCD086700E327DF /* librime-lua.dylib */,
+ 				2C6B9F9B2BCD086700E327DF /* librime-octagram.dylib */,
+ 				2C6B9F9C2BCD086700E327DF /* librime-predict.dylib */,
++				C0D1B2A50100000000000002 /* librime-skt_ime.dylib */,
+ 				442C648F1F7A40180027EFBE /* bin */,
+ 				44DA7A4214DD598900C1ED3B /* SharedSupport */,
+ 				080E96DDFE201D6D7F000001 /* Sources */,
+@@ -617,6 +624,7 @@
+ 				B38E9B912BE9AE1E0036ABEF /* SquirrelApplicationDelegate.swift in Sources */,
+ 				B39771272BED9B250093A49B /* SquirrelTheme.swift in Sources */,
+ 				B35D2FE82BF00839009D156B /* BridgingFunctions.swift in Sources */,
++				C0D1B2A30100000000000001 /* SKTCommitEventBridge.swift in Sources */,
+ 				B3A001022F260100009D156B /* ReservedProperty.swift in Sources */,
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+diff --git a/sources/SKTCommitEventBridge.swift b/sources/SKTCommitEventBridge.swift
+new file mode 100644
+index 0000000..36e0235
+--- /dev/null
++++ b/sources/SKTCommitEventBridge.swift
+@@ -0,0 +1,21 @@
++import Darwin
++import Foundation
++
++enum SKTCommitEventBridge {
++  private typealias PushFunction = @convention(c) (UnsafePointer<CChar>?) -> Void
++
++  static func push(_ text: String) {
++    guard let handle = dlopen(nil, RTLD_LAZY),
++          let symbol = dlsym(handle, "_skt_commit_event_push") else {
++      return
++    }
++    let push = unsafeBitCast(symbol, to: PushFunction.self)
++    text.withCString { push($0) }
++    guard let url = URL(string: "http://127.0.0.1:8765/learning/commit") else { return }
++    var request = URLRequest(url: url)
++    request.httpMethod = "POST"
++    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
++    request.httpBody = try? JSONSerialization.data(withJSONObject: ["text": text], options: [])
++    URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
++  }
++}
+diff --git a/sources/SquirrelInputController.swift b/sources/SquirrelInputController.swift
+index ed2aef2..0e0d1de 100644
+--- a/sources/SquirrelInputController.swift
++++ b/sources/SquirrelInputController.swift
+@@ -438,7 +438,9 @@ private extension SquirrelInputController {
+     var commitText = RimeCommit.rimeStructInit()
+     if rimeAPI.get_commit(session, &commitText) {
+       if let text = commitText.text {
+-        commit(string: String(cString: text))
++        let committed = String(cString: text)
++        commit(string: committed)
++        SKTCommitEventBridge.push(committed)
+       }
+       _ = rimeAPI.free_commit(&commitText)
+     }
